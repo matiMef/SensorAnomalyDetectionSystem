@@ -53,6 +53,16 @@ Przegląd obejmuje cztery książki podręcznikowe, cztery publikacje naukowe
 i pięć źródeł technicznych dotyczących architektury ESP32--MQTT--serwer--HMI
 oraz detekcji anomalii.
 
+\subsection{Metodyka przeglądu literatury i doboru źródeł}
+
+Przegląd literatury przeprowadzono z wykorzystaniem wyszukiwarek internetowych. Narzędzia AI wykorzystano pomocniczo do oceny przydatności źródeł w kontekście realizowanego projektu. Przydatność poszczególnych materiałów oceniano na podstawie czterech kategorii: źródła wiedzy teoretycznej, źródła dobrych praktyk, źródła wiedzy praktycznej oraz źródła bezpośrednio powiązanego z tematyką projektu.
+
+Znalezione publikacje oceniano przede wszystkim na podstawie ich abstraktów, zgodności tematycznej, opisywanej metodyki oraz możliwości zastosowania przedstawionych rozwiązań w projekcie. W przypadku dokumentacji technicznych weryfikowano ich związek z wykorzystywanymi technologiami, takimi jak ESP32, MQTT oraz scikit-learn. Analizując istniejące platformy monitorowania IoT, w szczególności ThingsBoard i Grafana, zwracano uwagę na dostępne funkcjonalności, sposób prezentacji danych, obsługę alarmów oraz możliwości integracji z zewnętrznymi modelami uczenia maszynowego.
+
+Przegląd miał charakter celowy i nie stanowił systematycznego przeglądu literatury. Jego ograniczeniem była m.in. niepełna dostępność niektórych publikacji, w przypadku których analizę oparto na abstraktach, dostępnych fragmentach lub informacjach bibliograficznych. Wybrane źródła wykorzystano do uzasadnienia przyjętej architektury systemu, doboru algorytmów wykrywania anomalii oraz zaplanowania metodyki eksperymentalnej.
+
+\textbf{Słowa kluczowe:} Internet of Things (IoT), IoT anomaly detection, sensor anomaly detection, Isolation Forest, One-Class SVM, unsupervised learning, semi-supervised anomaly detection, machine learning, multivariate sensor data, time series anomaly detection, feature engineering, MQTT, ESP32, scikit-learn, IoT monitoring, anomaly detection dashboard.
+
 \subsection{Podstawy teoretyczne i podręczniki}
 
 Wybrane podręczniki porządkują podstawy uczenia maszynowego oraz metodykę
@@ -410,6 +420,16 @@ Literatura uzasadnia porównanie dwóch mechanizmów detekcji na wspólnej
 reprezentacji danych. W metodologii należy rozdzielić przygotowanie pomiarów,
 uczenie, wybór progu i obsługę alarmów. Skuteczność trzeba ocenić na danych
 projektu; nie wynika ona automatycznie z cytowania publikacji.
+
+\subsection{Wnioski i wybór metody do prototypu}
+
+Na podstawie przeglądu literatury do pierwszej wersji prototypu wybrano Isolation Forest. Metoda umożliwia wykrywanie nietypowych obserwacji bez konieczności przypisania etykiety każdej próbce, a jej implementacja jest dostępna w bibliotece scikit-learn. Wybór uzasadniają również wykorzystanie losowych podpróbek oraz możliwość ograniczenia kosztu obliczeń przez dobór liczby drzew i liczby próbek używanych do ich budowy~\cite{liu2008,sklearn_docs}. Są to przesłanki do rozpoczęcia implementacji, a nie potwierdzenie przewagi nad innymi metodami na danych z projektowanej sieci czujników.
+
+W prototypie model będzie uruchamiany na serwerze i oceniał wektory sześciu cech przygotowane z pomiarów przesyłanych przez ESP32 za pośrednictwem MQTT. Uczenie zostanie przeprowadzone na wydzielonym zbiorze treningowym, natomiast dobór parametrów i progu alarmowego będzie oparty na zbiorze walidacyjnym. Zbiór testowy posłuży wyłącznie do końcowej oceny przyjętego rozwiązania. Dla każdej ocenionej obserwacji należy zachować wynik detektora, decyzję o anomalii, czas pomiaru oraz identyfikator modelu, aby umożliwić prezentację i analizę zdarzeń w HMI.
+
+One-Class SVM pozostaje metodą porównawczą. Jej zastosowanie wymaga w szczególności skalowania cech oraz doboru parametrów jądra i parametru $\nu$~\cite{scholkopf2001,sklearn_docs}. Porównanie obu metod powinno obejmować te same zbiory danych i scenariusze zakłóceń, a także czas inferencji i liczbę fałszywych alarmów. Jeżeli dostępne będą wiarygodne etykiety zdarzeń, ocenę należy uzupełnić o precyzję, czułość i miarę F1. Dopiero wyniki tych eksperymentów pozwolą potwierdzić wybór metody do dalszego rozwoju systemu.
+
+Ograniczeniem przyjętego prototypu jest ocena pojedynczych wektorów pomiarowych bez bezpośredniego modelowania zależności czasowych. Alarm oznacza nietypowość obserwacji względem danych użytych do uczenia i nie stanowi samodzielnego rozpoznania awarii czujnika. Z tego powodu interfejs powinien prezentować alarm wraz z historią pomiarów, umożliwiając użytkownikowi ocenę kontekstu zdarzenia. Rozbudowę o cechy czasowe lub inne modele można rozważyć po ocenie pierwszej wersji systemu.
 
 \section{Metodologia zbierania i podziału danych}
 Pomiary z trzech węzłów ESP32 zapisano na serwerze i zestawiono ze sobą na podstawie czasu odbioru. Dane podzielono chronologicznie na trzy zbiory w proporcji 70/15/15: najwcześniejsze pomiary przeznaczono na trening, kolejne na walidację, a najnowsze na test.
