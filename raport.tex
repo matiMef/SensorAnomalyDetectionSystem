@@ -105,7 +105,7 @@ zastępuje jednak wyprowadzenia wariantu jednoklasowego, ponieważ ten wymaga od
 odwołania do pracy Schölkopfa i współautorów.
 
 Konkretnym wkładem w projekt jest uporządkowanie planu porównania modeli
-na tych samych sześciu cechach pomiarowych. Temperatura, wilgotność, ciśnienie,
+na tych samych pięciu cechach pomiarowych. Temperatura, wilgotność,
 oświetlenie i dwie miary przyspieszenia mają odmienne skale oraz znaczenie
 fizyczne. Wiedza o cechach i modelach pomaga uzasadnić analizę skalowania
 przed One-Class SVM oraz ocenę przydatności każdego kanału. Dobór parametrów
@@ -188,7 +188,7 @@ i zespół drzew są istotne dla analizy regularnie napływających pomiarów.
 Przedstawione wyniki dotyczą jednak zbiorów autorów i nie dowodzą przewagi
 na danych z trzech węzłów ESP32.
 
-W projekcie metoda będzie oceniać wspólny wektor sześciu kanałów, co pozwala
+W projekcie metoda będzie oceniać wspólny wektor pięciu kanałów, co pozwala
 badać nietypowe kombinacje wartości, a nie wyłącznie przekroczenia progów
 pojedynczych czujników. Należy zapisywać liczbę drzew, wielkość podpróbki
 i ziarno losowania, aby umożliwić odtworzenie porównania z One-Class SVM.
@@ -400,7 +400,7 @@ Trzy węzły muszą regularnie odczytywać czujniki i przekazywać
 pomiary do serwera, dlatego sposób obsługi magistral i połączenia
 sieciowego wpływa na jakość danych wejściowych ML. Dokumentacja
 rdzenia Arduino nie zastępuje jednak dokumentacji konkretnych
-czujników AHT20, BMP280, BH1750 i ADXL345 ani dokumentacji
+czujników AHT20, BH1750 i ADXL345 ani dokumentacji
 wybranej biblioteki klienta MQTT. Nie należy przypisywać jej
 gotowych sterowników lub algorytmów, których nie opisuje.
 
@@ -425,28 +425,29 @@ projektu; nie wynika ona automatycznie z cytowania publikacji.
 
 Na podstawie przeglądu literatury do pierwszej wersji prototypu wybrano Isolation Forest. Metoda umożliwia wykrywanie nietypowych obserwacji bez konieczności przypisania etykiety każdej próbce, a jej implementacja jest dostępna w bibliotece scikit-learn. Wybór uzasadniają również wykorzystanie losowych podpróbek oraz możliwość ograniczenia kosztu obliczeń przez dobór liczby drzew i liczby próbek używanych do ich budowy~\cite{liu2008,sklearn_docs}. Są to przesłanki do rozpoczęcia implementacji, a nie potwierdzenie przewagi nad innymi metodami na danych z projektowanej sieci czujników.
 
-W prototypie model będzie uruchamiany na serwerze i oceniał wektory sześciu cech przygotowane z pomiarów przesyłanych przez ESP32 za pośrednictwem MQTT. Uczenie zostanie przeprowadzone na wydzielonym zbiorze treningowym, natomiast dobór parametrów i progu alarmowego będzie oparty na zbiorze walidacyjnym. Zbiór testowy posłuży wyłącznie do końcowej oceny przyjętego rozwiązania. Dla każdej ocenionej obserwacji należy zachować wynik detektora, decyzję o anomalii, czas pomiaru oraz identyfikator modelu, aby umożliwić prezentację i analizę zdarzeń w HMI.
+Węzły ESP32 przesyłają dane przez MQTT do rejestratora. W prototypie analizujemy zapisane pliki. Parametry modeli wyznaczamy na zbiorze treningowym, a progi alarmowe na walidacji. Osobno zapisujemy czas okna, wynik i decyzję każdej metody. Taki zapis umożliwia późniejszą prezentację zdarzeń w panelu HMI.
 
-One-Class SVM pozostaje metodą porównawczą. Jej zastosowanie wymaga w szczególności skalowania cech oraz doboru parametrów jądra i parametru $\nu$~\cite{scholkopf2001,sklearn_docs}. Porównanie obu metod powinno obejmować te same zbiory danych i scenariusze zakłóceń, a także czas inferencji i liczbę fałszywych alarmów. Jeżeli dostępne będą wiarygodne etykiety zdarzeń, ocenę należy uzupełnić o precyzję, czułość i miarę F1. Dopiero wyniki tych eksperymentów pozwolą potwierdzić wybór metody do dalszego rozwoju systemu.
+Jako drugą metodę wybraliśmy One-Class SVM. Pozwala opisać obszar typowych obserwacji bez etykiet awarii. Wymaga skalowania cech i wyboru parametrów jądra~\cite{scholkopf2001,sklearn_docs}. Dodatkowo sprawdziliśmy, czy błąd prognozy kolejnego pomiaru może posłużyć jako sygnał alarmowy. W tej próbie wykorzystaliśmy regresję XGBoost.
 
-Ograniczeniem przyjętego prototypu jest ocena pojedynczych wektorów pomiarowych bez bezpośredniego modelowania zależności czasowych. Alarm oznacza nietypowość obserwacji względem danych użytych do uczenia i nie stanowi samodzielnego rozpoznania awarii czujnika. Z tego powodu interfejs powinien prezentować alarm wraz z historią pomiarów, umożliwiając użytkownikowi ocenę kontekstu zdarzenia. Rozbudowę o cechy czasowe lub inne modele można rozważyć po ocenie pierwszej wersji systemu.
+Ograniczeniem pierwszej wersji prototypu jest ocena pojedynczych wektorów pomiarowych bez bezpośredniego modelowania zależności czasowych. Alarm oznacza nietypowość obserwacji względem danych użytych do uczenia i nie stanowi samodzielnego rozpoznania awarii czujnika. Z tego powodu interfejs powinien prezentować alarm wraz z historią pomiarów, umożliwiając użytkownikowi ocenę kontekstu zdarzenia. W kolejnej próbie uwzględniono historię pomiarów przy obliczaniu cech.
 
+\clearpage
 \section{Metodologia zbierania i podziału danych}
 Pomiary z trzech węzłów ESP32 zapisano na serwerze i zestawiono ze sobą na podstawie czasu odbioru. Dane podzielono chronologicznie na trzy zbiory w proporcji 70/15/15: najwcześniejsze pomiary przeznaczono na trening, kolejne na walidację, a najnowsze na test.
 
 \subsection{Zbieranie danych}
-W systemie działają trzy węzły ESP32: pierwszy z czujnikami AHT20 i BMP280, drugi z czujnikiem oświetlenia BH1750, a trzeci z akcelerometrem ADXL345. Telemetria trafia przez MQTT na serwer i jest zapisywana w pliku CSV. W repozytorium plik \texttt{data/raw/telemetry.csv} zawiera czas odbioru \texttt{received\_at}, temat MQTT, identyfikator urządzenia, nazwę kanału, czas urządzenia \texttt{ts\_ms}, numer sekwencyjny, wartość oraz jednostkę. Każdy wiersz opisuje jeden kanał, a nie pełny wektor wszystkich pomiarów.
+W systemie działają trzy węzły ESP32: pierwszy z czujnikami AHT20, drugi z czujnikiem oświetlenia BH1750, a trzeci z akcelerometrem ADXL345. Telemetria trafia przez MQTT na serwer i jest zapisywana w pliku CSV. W repozytorium plik \texttt{data/raw/telemetry.csv} zawiera czas odbioru \texttt{received\_at}, temat MQTT, identyfikator urządzenia, nazwę kanału, czas urządzenia \texttt{ts\_ms}, numer sekwencyjny, wartość oraz jednostkę. Każdy wiersz opisuje jeden kanał, a nie pełny wektor wszystkich pomiarów.
 
 Zebrany zbiór obejmuje około 39 godzin pomiarów.
 
 \subsection{Synchronizacja i reprezentacja pomiarów}
 Dane z poszczególnych kanałów sprowadzono do wspólnej siatki czasowej o kroku 5 s. Jako punkt odniesienia przyjęto czas odbioru na serwerze, dzięki czemu możliwe było zestawienie kanałów z różnych urządzeń. Nie jest to jednak równoznaczne z jednoczesnym próbkowaniem: opóźnienia w transmisji i różne częstotliwości raportowania nadal wprowadzają pewną niepewność.
 
-Każda przygotowana próbka składa się z sześciu cech:
+Każda przygotowana próbka składa się z pięciu cech:
 \begin{enumerate}
 	\item \texttt{AHT20\_temperature} -- temperatura;
 	\item \texttt{AHT20\_humidity} -- wilgotność względna;
-	\item \texttt{BMP280\_pressure} -- ciśnienie atmosferyczne;
+
 	\item \texttt{BH1750} -- natężenie oświetlenia;
 	\item \texttt{ADXL345\_accel\_rms} -- raportowana miara RMS przyspieszenia;
 	\item \texttt{ADXL345\_accel\_max} -- raportowana maksymalna wartość przyspieszenia.
@@ -456,22 +457,381 @@ Znacznik \texttt{received\_at} służy wyłącznie do uporządkowania danych i n
 \subsection{Podział chronologiczny i oczyszczanie}
 Obserwacje podzielono chronologicznie w proporcji 70/15/15: najwcześniejsza część jest przeznaczona do uczenia, następna do walidacji, a ostatnia do końcowego testu. Nie zastosowano losowego mieszania próbek. Sąsiednie odczyty są ze sobą powiązane w czasie, więc przy losowym podziale bardzo podobne fragmenty przebiegu mogłyby trafić jednocześnie do zbioru treningowego i do oceny. Podział chronologiczny lepiej odpowiada sytuacji, w której model analizuje pomiary z późniejszego okresu, choć nie eliminuje całkowicie zależności między zbiorami.
 
-Zbiór walidacyjny będzie służył do obserwowania zachowania modelu i doboru parametrów. Zbiór testowy pozostaje zarezerwowany do oceny końcowej, po podjęciu tych decyzji, i nie powinien służyć do dobierania progu. Podane proporcje dotyczą samego podziału chronologicznego; po przygotowaniu i oczyszczeniu danych liczebności zbiorów mogą się od nich nieznacznie różnić.
+Zbiór walidacyjny służył do obserwowania zachowania modelu i doboru parametrów. Zbiór testowy wykorzystano po ustaleniu progów. Podane proporcje dotyczą samego podziału chronologicznego; po przygotowaniu i oczyszczeniu danych liczebności zbiorów mogą się od nich nieznacznie różnić.
 
 Potencjalne wstrząsy usuwa się wyłącznie ze zbioru treningowego, aby model nie uczył się zakłóceń jako zachowania referencyjnego. Ze zbiorów walidacyjnego i testowego nie usuwa się obserwacji tylko dlatego, że wyglądają nietypowo, ponieważ sztucznie ułatwiłoby to ocenę. Regułę oczyszczania należy ustalić na podstawie zbioru treningowego i wiedzy o eksperymencie, bez korzystania z późniejszych wyników. Nie stanowi ona jednak potwierdzenia etykiet anomalii.
 
-Liczebności zbiorów po przygotowaniu danych zestawiono w tabeli. Dotyczą one gotowych wektorów sześciu cech, a nie surowych wierszy telemetrii.
+\subsection{Liczba okien dostępnych do porównania}
+Liczebności wyznaczono ponownie z plików CSV po uśrednieniu każdego kanału w pięciosekundowych oknach. Odrzucono skrajne okna każdego pliku i okna bez kompletu pięciu kanałów. Filtr drgań pominął 114 okien treningowych, w których RMS lub MAX przekraczał swój 99,5. percentyl. Pozostało 19\,422 okien treningowych.
+
 \begin{center}
-	\begin{tabular}{lrr}
-		\hline
-		Zbiór & Liczba próbek & Liczba cech \\
-		\hline
-		Treningowy & 19\,634 & 6 \\
-		Walidacyjny & 4\,222 & 6 \\
-		Testowy & 4\,222 & 6 \\
-		\hline
-	\end{tabular}
+\small
+\begin{tabular}{lrrr}
+\hline
+Zbiór & Czas nagrania & Pełne okna & Wspólne okna \\
+\hline
+Trening & 27 h 21 min 41 s & 19\,536 & 18\,072 \\
+Walidacja & 5 h 51 min 46 s & 4\,213 & 4\,108 \\
+Test & 5 h 51 min 47 s & 4\,214 & 4\,130 \\
+Eksperyment & 7 min 57 s & 94 & 82 \\
+\hline
+\end{tabular}
 \end{center}
+
+\textbf{Wspólne okna} mają pełną minutę wcześniejszych pomiarów. Każdy plik zaczyna własną historię. Po luce program ponownie zbiera 12 kolejnych okien. W treningu przerwę powoduje również odrzucenie wstrząsu. Dzięki temu wszystkie metody porównujemy w tych samych chwilach.
+
+\subsection{Kontrola poprawności obliczeń}
+Okna oznaczamy czasem początku w UTC. Jeżeli po oknie 12:00:00 występuje dopiero 12:00:10, różnica między nimi obejmowałaby dziesięć sekund. Program pomija taki przyrost. Dla przedziału adaptacyjnego czeka dodatkowo na odbudowanie pełnej minuty danych. Sprawdziliśmy tę zasadę na sztucznym ciągu z jedną luką.
+
+Okna bez kompletu pięciu wykorzystywanych pomiarów są pomijane. Wiadomości z pozostałych kanałów w archiwalnym CSV nie wpływają na wyznaczanie okien.
+
+\clearpage
+\section{Porównanie metod wykrywania anomalii}
+
+\subsection{Cel doświadczenia}
+Sprawdziliśmy, czy detektor potrafi odróżnić nagłą zmianę sygnału od utrzymującego się przesunięcia jego poziomu. Po przeniesieniu ADXL345 typowe drgania mogą mieć inną amplitudę. Temperatura może z kolei obniżać się przez kilka godzin. W obu sytuacjach stała granica może generować długi alarm mimo niewielkich zmian między pomiarami.
+
+Drugie pytanie dotyczyło wartości uczenia maszynowego. Czy analiza pięciu kanałów pozwala lepiej rozróżniać zdarzenia niż prosta reguła przyrostu? Zestawiliśmy trzy reguły progowe z dwoma wariantami każdej z trzech metod uczenia maszynowego. Bez niezależnych etykiet możemy porównać przebieg alarmów, ale nie rozstrzygnąć, która metoda ma najwyższą trafność.
+
+\subsection{Jak wykorzystano oba nagrania?}
+Nagranie z 25--27 października 2026 r. trwało 39 h 5 min 16 s. Najstarsza część posłużyła do wyznaczenia typowych wartości i nauczenia modeli. Na kolejnej ustaliliśmy progi alarmowe. Ostatnie 5 h 52 min wykorzystaliśmy do sprawdzenia, jak często detektory alarmują w późniejszym okresie. To fragment jednego nagrania, więc wielokrotne ocenianie wszystkich 39 godzin jako niezależnego testu zawyżałoby udział znanych już obserwacji.
+
+Dodatkowe nagranie z 5 grudnia 2026 r. obejmuje 1706 wiadomości MQTT. Autor pomiarów wskazał 5 grudnia jako datę doświadczenia. W źródłowym pliku CSV widnieje 13 grudnia. W ostatnim uruchomieniu wykorzystano kopię z datą przesuniętą o osiem dni. Kolumna \texttt{original\_received\_at} przechowuje pierwotny czas. Zachowano odstępy czasowe i wartości odczytów. W nagraniu widać silne drgania, zmianę oświetlenia oraz szybki wzrost temperatury i wilgotności. Ten materiał służy do porównania zachowania detektorów w zmienionych warunkach. Nie wykorzystano go do uczenia modeli ani obliczania wartości progów.
+
+\subsection{Dlaczego wybrano Isolation Forest?}
+W danych brakuje potwierdzonych etykiet początku i końca zdarzeń. Isolation Forest pozwala uczyć się na samych pomiarach~\cite{liu2008}. Każde drzewo losowo wybiera cechę i punkt podziału. Jeśli kilka podziałów wystarcza do odizolowania obserwacji, model uznaje ją za bardziej nietypową. Model ocenia całe okno i nie wskazuje automatycznie uszkodzonego czujnika.
+
+Wybór cech wynikał z pytania badawczego. Losowość występuje przy budowie drzew. Ustawienie \texttt{random\_state=42} pozwala powtórzyć obliczenia w tym samym środowisku. Oba warianty korzystają z identycznych ustawień i tych samych chwil pomiarowych.
+
+\clearpage
+\subsection{Dobór kanałów i rezygnacja z pomiaru ciśnienia}
+W pierwszym doświadczeniu rejestrowaliśmy także ciśnienie atmosferyczne za pomocą BMP280. Zależało nam na sprawdzeniu, czy dodatkowy kanał ułatwia wykrywanie zakłóceń w mieszkaniu. Mediana ciśnienia wynosiła 1009,11~hPa w październikowej części testowej i 991,46~hPa w grudniowym nagraniu. Różnica wyniosła 17,65~hPa. Zmiana warunków atmosferycznych między sesjami jest możliwym wyjaśnieniem tej różnicy. Nie dysponowaliśmy niezależnym pomiarem odniesienia.
+
+W pierwszej wersji reguły przyrostu w teście październikowym 66 z 90 okien alarmowych wynikało wyłącznie z przekroczenia progu ciśnienia. To inne zjawisko niż przesunięcie mediany między miesiącami. Reguła reagowała na różnice między kolejnymi oknami oddalonymi o 5 s.
+
+\paragraph{Porównanie po ponownym uczeniu.}
+W obu wariantach osobno przygotowano dane, wytrenowano modele i dobrano progi na 99. percentylu walidacji. Aby porównać te same chwile, w tabeli wykorzystano 4124 okna dostępne w obu konfiguracjach. Podano liczbę okien z alarmem.
+
+\begin{center}\small
+\begin{tabular}{lrr}
+\hline
+Metoda & Z ciśnieniem & Bez ciśnienia \\
+\hline
+Stały przedział & 3663 & 3518 \\
+Próg przyrostu & 90 & 26 \\
+Adaptacyjny & 93 & 89 \\
+IF V1 & 34 & 36 \\
+IF V2 & 48 & 43 \\
+SVM V1 & 2479 & 1663 \\
+SVM V2 & 50 & 45 \\
+XGB V1 & 2645 & 3516 \\
+XGB V2 & 112 & 95 \\
+\hline
+\end{tabular}
+\end{center}
+
+Dla reguły przyrostu liczba alarmowych okien spadła z 90 do 26, ale dla XGB V1 wzrosła z 2645 do 3516. Zmiany liczby alarmów nie dowodzą poprawy skuteczności. W stanowisku nie mieliśmy sposobu na powtarzalne wywołanie i zweryfikowanie anomalii ciśnienia. Dlatego zrezygnowaliśmy z tego pomiaru w docelowym zestawie. Dane historyczne zachowaliśmy w archiwum. Dalsze wyniki dotyczą pięciu kanałów i wszystkich 4130 dostępnych okien testowych.
+
+\clearpage
+\subsection{Jak opisujemy pomiary?}
+W pierwszej próbie z Isolation Forest rozważaliśmy cztery sposoby przygotowania danych. Niech $x_t$ oznacza średnią kanału w bieżącym oknie, a $m_t$ medianę poprzednich 12 okien.
+
+\begin{itemize}
+\item V1 wykorzystuje poziomy $x_t$. Sprawdzamy, czy obserwowane wartości są typowe dla nagrania treningowego.
+\item V2 wykorzystuje zmiany $|x_t-x_{t-1}|$. Sprawdzamy, czy sygnał zmienił się gwałtownie w ciągu pięciu sekund.
+\item V3 wykorzystuje odchylenia $|x_t-m_t|$ od poziomu z ostatniej minuty.
+\item V4 łączy wszystkie trzy powyższe zestawy cech.
+\end{itemize}
+
+W bieżącym eksperymencie porównujemy V1 i V2. W obu przypadkach model dostaje pięć liczb. Pozwala to sprawdzić wpływ przyrostów bez jednoczesnego zwiększania liczby cech. Medianę wykorzystujemy w osobnej regule adaptacyjnej.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+\subsection{Trzy reguły progowe bez uczenia maszynowego}
+Dla każdego kanału program sprawdza jedną z poniższych wielkości. Przekroczenie granicy przez dowolny kanał wystarcza do zgłoszenia alarmu.
+
+\begin{enumerate}
+\item \textbf{Stały przedział} (\texttt{fixed}). Mierzymy odległość od mediany treningowej $c$. Alarm pojawia się, gdy $|x_t-c|>b$. Granice $c-b$ i $c+b$ pozostają stałe.
+\item \textbf{Próg przyrostu} (\texttt{change}). Sprawdzamy $|x_t-x_{t-1}|>b$. Stały poziom po skoku szybko przestaje wywoływać alarm. Reguła może przeoczyć powolny dryf.
+\item \textbf{Przedział adaptacyjny} (\texttt{adaptive}). Sprawdzamy $|x_t-m_t|>b$. Środek przedziału przesuwa się co 5 s, a szerokość pozostaje stała. Bieżący pomiar nie wpływa na własny próg. Długotrwałe zakłócenie może z czasem przesunąć medianę.
+\end{enumerate}
+
+Przykładowo wzrost temperatury z 25,10 do 26,81~$^\circ$C daje w V1 wartość 26,81, a w V2 przyrost 1,71~$^\circ$C. Przy takim samym spadku V2 poda identyczny wynik, ponieważ pomijamy kierunek zmiany.
+
+\clearpage
+\subsection{One-Class SVM i prognozowanie z XGBoost}
+\paragraph{One-Class SVM.}
+Model wyznacza granicę obszaru, w którym skupiają się typowe pomiary. W SVM V1 wektorem wejściowym jest pięć poziomów, a w SVM V2 pięć bezwzględnych przyrostów z ostatnich 5 s. Każdą cechę standaryzujemy, odejmując średnią i dzieląc przez odchylenie standardowe z treningu. Dzięki temu jednostka pomiaru nie decyduje o odległości między obserwacjami.
+
+W obu wersjach zastosowaliśmy jądro radialne RBF, ustawienie \texttt{gamma=scale} i parametr $\nu=0{,}01$. Parametr $\nu$ wpływa na kształt granicy podczas uczenia. Próg decyzji ustaliliśmy oddzielnie na walidacji. Za wynik nietypowości przyjęliśmy wartość przeciwną do funkcji decyzyjnej modelu. Im wyższa wartość, tym bardziej nietypowe okno.
+
+\paragraph{XGBoost.}
+W danych nie ma etykiet awarii, ale znamy kolejne odczyty czujników. Wykorzystaliśmy je jako wartości docelowe do nauki prognozowania. Na każdy wariant przypada pięć regresorów, po jednym na kanał. Każdy otrzymuje pięć średnich z poprzedniego okna. Użyliśmy 100 drzew na regresor, maksymalnej głębokości 3 i współczynnika uczenia 0,1.
+
+\begin{itemize}
+\item \textbf{XGB V1} przewiduje bezpośrednio poziom w kolejnym oknie.
+\item \textbf{XGB V2} przewiduje zmianę ze znakiem. Dodajemy ją do poprzedniego poziomu, aby otrzymać prognozę w jednostkach czujnika.
+\end{itemize}
+
+Dla temperatury 25,10~$^\circ$C i prognozowanego wzrostu o 0,02~$^\circ$C model V2 przewidziałby 25,12~$^\circ$C. Przy rzeczywistym odczycie 26,81~$^\circ$C błąd bezwzględny wyniósłby 1,69~$^\circ$C. To przykład sposobu obliczeń.
+
+Każdy błąd dzielimy przez treningowy 99,5. percentyl bezwzględnych przyrostów danego kanału. Największy z pięciu ilorazów jest wynikiem okna. Dla porównania prosta reguła przyrostu odpowiada prognozie, że odczyt pozostanie bez zmian.
+
+\paragraph{Znaczenie oznaczenia V2.}
+IF i SVM oceniają już zaobserwowaną wielkość zmiany. XGB V2 prognozuje jej kierunek i wielkość przed otrzymaniem kolejnego pomiaru. Wszystkie trzy metody wykorzystują zmiany, ale rozwiązują różne zadania.
+
+\clearpage
+\subsection{Ustalanie i dostrajanie progów}
+Temperatura, wilgotność i oświetlenie mają różne jednostki. Dla każdej reguły i kanału obliczyliśmy skalę $s$ jako 99,5. percentyl odpowiedniej odległości w treningu. Dzielimy odległość przez $s$, a największy z pięciu ilorazów jest wynikiem reguły. Na walidacji wyznaczamy próg $k$ dla tego wyniku. Granica w jednostkach danego kanału wynosi więc $b=k\,s$.
+
+Przykładowo dla temperatury w regule stałej otrzymano $c=26{,}30~^\circ$C, $s=1{,}95~^\circ$C i $k\approx0{,}903$. Dolna granica wyniosła około $24{,}54~^\circ$C. W październikowym teście temperatura wynosiła od 24,31 do 24,88~$^\circ$C, więc niewielkie ochłodzenie wystarczyło do długiego alarmu.
+
+Dla obu lasów odwracamy znak wyniku \texttt{score\_samples}. Dzięki temu w plikach CSV dla wszystkich metod większa liczba oznacza większą nietypowość. W szczegółowym raporcie terminalowym zachowano oryginalny znak. Przykładowo V2 alarmuje w nim przy wyniku poniżej $-0{,}515379$.
+
+\subsection{Wpływ zmiany czułości}
+Sprawdziliśmy trzy percentyle wyników walidacyjnych. Wyższy percentyl oznacza bardziej wymagający próg. Tabela podaje liczbę okien z alarmem. Próg obliczono oddzielnie dla każdej metody i zastosowano bez zmian w obu nagraniach.
+
+\begin{center}
+\small
+\begin{tabular}{lrrr|rrr}
+\hline
+& \multicolumn{3}{c|}{Test październikowy (4130)} & \multicolumn{3}{c}{Grudzień (82)} \\
+Percentyl & 98 & 99 & 99,5 & 98 & 99 & 99,5 \\
+\hline
+Stały przedział & 3704 & 3523 & 3523 & 82 & 82 & 82 \\
+Próg przyrostu & 26 & 26 & 26 & 42 & 42 & 42 \\
+Adaptacyjny & 147 & 91 & 44 & 72 & 69 & 66 \\
+IF V1 & 85 & 36 & 22 & 82 & 82 & 82 \\
+IF V2 & 88 & 43 & 23 & 67 & 55 & 45 \\
+SVM V1 & 2067 & 1666 & 1408 & 82 & 82 & 82 \\
+SVM V2 & 87 & 45 & 26 & 35 & 34 & 34 \\
+XGB V1 & 3703 & 3521 & 3521 & 31 & 24 & 24 \\
+XGB V2 & 150 & 95 & 44 & 66 & 64 & 51 \\
+\hline
+\end{tabular}
+\end{center}
+
+W zbiorze walidacyjnym było 4108 wspólnych okien. Wiele identycznych wyników może przypadać dokładnie na próg. Wymagamy ścisłego przekroczenia, więc przy 99. percentylu odsetek alarmów może być mniejszy niż 1\%.
+
+W grudniu stałe granice, IF V1 i SVM V1 oznaczyły wszystkie okna niezależnie od percentyla. Samo podniesienie progu w badanym zakresie nie rozwiązało problemu.
+
+\clearpage
+\subsection{Które kanały przekraczały granice?}
+Tabela pokazuje liczbę przekroczeń dla 99. percentyla. Jedno okno może zawierać przekroczenia kilku kanałów. Wiersz końcowy zlicza każde takie okno tylko raz.
+
+\begin{center}
+\small
+\begin{tabular}{lrrr|rrr}
+\hline
+& \multicolumn{3}{c|}{Październik} & \multicolumn{3}{c}{Grudzień} \\
+Kanał & Stały & Przyrost & Adapt. & Stały & Przyrost & Adapt. \\
+\hline
+Temperatura & 3519 & 14 & 14 & 1 & 21 & 50 \\
+Wilgotność & 0 & 1 & 26 & 15 & 24 & 42 \\
+Oświetlenie & 0 & 0 & 0 & 2 & 6 & 5 \\
+Drgania RMS & 0 & 7 & 24 & 82 & 24 & 34 \\
+Drgania MAX & 6 & 9 & 36 & 82 & 4 & 16 \\
+Dowolny kanał & 3523 & 26 & 91 & 82 & 42 & 69 \\
+\hline
+\end{tabular}
+\end{center}
+
+W grudniu stałe granice obu miar drgań były przekroczone przez cały wspólny fragment. Reguła przyrostu pozwala wyróżnić skoki sygnału mimo przesunięcia jego poziomu. Tabela pokazuje przekroczenia reguł, a nie przyczyny decyzji modeli.
+
+\subsection{Reakcja na poszczególne fragmenty nagrania}
+Odcinki wybraliśmy po obejrzeniu przebiegu pomiarów. Podano czas polski i liczbę okien z alarmem przy 99. percentylu. Koniec każdego przedziału jest wyłączony.
+
+\begin{center}
+\small
+\begin{tabular}{lrrrr}
+\hline
+Metoda & Drgania & Światło & Klimat & Spokojniej \\
+& 6 okien & 5 okien & 7 okien & 36 okien \\
+\hline
+Stały przedział & 6 & 5 & 7 & 36 \\
+Próg przyrostu & 6 & 5 & 7 & 9 \\
+Adaptacyjny & --- & 5 & 7 & 24 \\
+IF V1 & 6 & 5 & 7 & 36 \\
+IF V2 & 6 & 5 & 7 & 19 \\
+SVM V1 & 6 & 5 & 7 & 36 \\
+SVM V2 & 6 & 5 & 7 & 5 \\
+XGB V1 & 6 & 3 & 7 & 1 \\
+XGB V2 & 6 & 4 & 7 & 24 \\
+\hline
+\end{tabular}
+\end{center}
+
+Drgania (20:16:25--20:16:55) wystąpiły przed zebraniem minuty historii, poza 82 wspólnymi oknami. Pozostałe przedziały to oświetlenie (20:17:20--20:17:45), temperatura i wilgotność (20:17:45--20:18:20) oraz spokojniejszy fragment (20:21--20:24). Alarm w danym czasie nie wskazuje jednoznacznie jego przyczyny.
+
+
+
+
+
+
+
+
+
+
+
+
+
+\clearpage
+\section{Raportowanie i wnioski z prototypu}
+\subsection{Od pomiaru do komunikatu w terminalu}
+Polecenie \texttt{python compare\_features.py} uruchamia dziewięć wariantów. Menu pozwala przełączać wyniki bez ponownego trenowania. Klawisz E wybiera eksperyment w kolejności nagrania, a M osobną symulację. W tabeli poniżej zachowano kolejność chronologiczną. Pliki wynikowe trafiają do \texttt{results/study}.
+
+Program łączy sąsiadujące okna alarmowe w serie. Okno bez alarmu lub przerwa w pomiarach kończy serię. Dla głównego ustawienia 99. percentyla otrzymano następujące wyniki.
+
+\begin{center}
+\small
+\begin{tabular}{lrr|rr}
+\hline
+& \multicolumn{2}{c|}{Test październikowy} & \multicolumn{2}{c}{Grudzień} \\
+Metoda & Okna z alarmem & Serie & Okna z alarmem & Serie \\
+\hline
+Stały przedział & 3523 & 91 & 82 & 1 \\
+Próg przyrostu & 26 & 21 & 42 & 9 \\
+Adaptacyjny & 91 & 69 & 69 & 6 \\
+IF V1 & 36 & 36 & 82 & 1 \\
+IF V2 & 43 & 35 & 55 & 13 \\
+SVM V1 & 1666 & 694 & 82 & 1 \\
+SVM V2 & 45 & 42 & 34 & 8 \\
+XGB V1 & 3521 & 89 & 24 & 8 \\
+XGB V2 & 95 & 94 & 64 & 14 \\
+\hline
+\end{tabular}
+\end{center}
+
+Program wyświetla wszystkie okna jednej serii w całości. Enter wyświetla następną serię, a 0 pozwala wrócić do menu. Jeden długi alarm może obejmować więcej okien niż kilka krótkich alarmów łącznie.
+
+\subsection{Jak interpretować porównanie?}
+W październiku IF V2 i SVM V2 oznaczyły odpowiednio 43 i 45 okien. W grudniu SVM V2 oznaczył 34 okna, IF V2 oznaczył 55, a prosta reguła przyrostu 42. Różnice pokazują, jak często każda metoda zgłasza alarm w konkretnym przebiegu.
+
+Modele oceniają cały wektor. Dla IF i SVM nawiasy pomagają odczytać przekroczenia indywidualnych granic poziomu lub przyrostu. Mogą pojawić się alarmy bez nawiasów. Dla XGBoost nawiasy wskazują kanały z dużym błędem prognozy.
+
+\clearpage
+\subsection{Porównanie serii IF V2 i SVM V2}
+W kolejności nagrania wspólny zakres trwał 410 s. W tym czasie IF V2 alarmował przez 275 s, a SVM V2 przez 170 s. W obu tabelach koniec serii oznacza koniec ostatniego okna. Godziny podano w czasie polskim.
+\begin{center}
+\textbf{IF V2}\par\smallskip
+\small\begin{tabular}{rrrrr}
+\hline
+Seria & Początek & Koniec & Okna & Czas [s] \\
+\hline
+1 & 20:17:20 & 20:20:10 & 34 & 170 \\
+2 & 20:20:15 & 20:20:20 & 1 & 5 \\
+3 & 20:21:05 & 20:21:10 & 1 & 5 \\
+4 & 20:21:20 & 20:21:25 & 1 & 5 \\
+5 & 20:21:30 & 20:21:50 & 4 & 20 \\
+6 & 20:21:55 & 20:22:00 & 1 & 5 \\
+7 & 20:22:15 & 20:22:20 & 1 & 5 \\
+8 & 20:22:45 & 20:22:55 & 2 & 10 \\
+9 & 20:23:00 & 20:23:10 & 2 & 10 \\
+10 & 20:23:15 & 20:23:35 & 4 & 20 \\
+11 & 20:23:40 & 20:23:50 & 2 & 10 \\
+12 & 20:23:55 & 20:24:00 & 1 & 5 \\
+13 & 20:24:05 & 20:24:10 & 1 & 5 \\
+\hline
+\end{tabular}
+\end{center}
+\begin{center}
+\textbf{SVM V2}\par\smallskip
+\small\begin{tabular}{rrrrr}
+\hline
+Seria & Początek & Koniec & Okna & Czas [s] \\
+\hline
+1 & 20:17:20 & 20:19:20 & 24 & 120 \\
+2 & 20:19:30 & 20:19:40 & 2 & 10 \\
+3 & 20:19:50 & 20:20:00 & 2 & 10 \\
+4 & 20:21:05 & 20:21:10 & 1 & 5 \\
+5 & 20:23:05 & 20:23:10 & 1 & 5 \\
+6 & 20:23:15 & 20:23:25 & 2 & 10 \\
+7 & 20:23:30 & 20:23:35 & 1 & 5 \\
+8 & 20:24:05 & 20:24:10 & 1 & 5 \\
+\hline
+\end{tabular}
+\end{center}
+\clearpage
+\subsection{Symulacja z dodatkową historią na początku}
+Na początku grudniowej próby wystąpiły silne wstrząsy i zasłonięcie czujnika światła. W tym czasie metoda adaptacyjna nie miała jeszcze 12 okien historii. Aby obejrzeć te zdarzenia również dla niej, przenieśliśmy w kopii roboczej ostatnie 60 s na początek. Te 12 okien służy wyłącznie jako historia. Pierwsze okno za połączeniem nie ma rzeczywistego poprzednika, więc do wspólnej oceny pozostało 81 okien.
+
+W symulacji użyto późniejszych odczytów do ustalenia wcześniejszej mediany. Takie dane nie byłyby dostępne w chwili pomiaru. Wyniki służą ilustracji rozruchu, a do oceny chronologicznej wykorzystujemy osobne zestawienie z 82 okien.
+
+\begin{center}\small
+\begin{tabular}{lrr}
+\hline
+Metoda & Okna alarmowe z 81 & Serie \\
+\hline
+Stały przedział & 81 & 1 \\
+Próg przyrostu & 50 & 7 \\
+Adaptacyjny & 73 & 4 \\
+IF V1 & 81 & 1 \\
+IF V2 & 58 & 9 \\
+SVM V1 & 81 & 1 \\
+SVM V2 & 41 & 5 \\
+XGB V1 & 34 & 7 \\
+XGB V2 & 65 & 11 \\
+\hline
+\end{tabular}
+\end{center}
+
+\paragraph{Jak czytać licznik okien?}
+Po wybraniu wszystkich dostępnych okien klawiszem Z reguła adaptacyjna może ocenić także pierwsze okno za połączeniem. Jej pierwsza seria trwa od 20:16:20 do 20:22:05. Obejmuje 69 kolejnych okien, czyli 345 s. To jeden przedział alarmowy. Wspólne porównanie pomija jego pierwsze 5 s.
+
+\clearpage
+\subsection{Zapis i ponowne wykorzystanie wytrenowanych modeli}
+
+Po zakończeniu treningu i kalibracji na zbiorze walidacyjnym program zapisuje pełny zestaw detektorów w pliku \texttt{results/study/detector.joblib}. Plik zawiera po dwa warianty Isolation Forest, One-Class SVM i XGBoost, parametry standaryzacji SVM oraz mediany, skale i progi potrzebne do odtworzenia decyzji wszystkich dziewięciu metod. Zapis obejmuje również kolejność pięciu kanałów, długość okna, wymaganą historię i wersje bibliotek.
+
+Ponowne porównanie metod bez uczenia modeli i wyznaczania progów uruchamiamy poleceniem
+{\small
+\begin{verbatim}
+python compare_features.py --load results/study/detector.joblib
+\end{verbatim}
+}
+Funkcja \texttt{load\_detector()} sprawdza zgodność formatu, kanałów, ustawień okna i wersji bibliotek. Do odczytu należy używać wyłącznie plików z zaufanego źródła.
+
+\paragraph{Sprawdzenie zgodności decyzji.}
+Po wczytaniu pliku odtworzyliśmy grudniowe nagranie w kolejności chronologicznej. Dla każdej metody porównaliśmy decyzję funkcji \texttt{predict\_latest()} z decyzją zapisaną w \texttt{experiment.csv} podczas pierwotnej analizy. Próg każdej metody odpowiadał 99. percentylowi jej wyników walidacyjnych.
+
+\begin{center}
+\small
+\begin{tabular}{lrr}
+\hline
+Grupa metod & Porównane decyzje & Rozbieżności \\
+\hline
+Trzy reguły progowe & 246 & 0 \\
+Isolation Forest V1 i V2 & 164 & 0 \\
+One-Class SVM V1 i V2 & 164 & 0 \\
+XGBoost V1 i V2 & 164 & 0 \\
+\hline
+\textbf{Łącznie} & \textbf{738} & \textbf{0} \\
+\hline
+\end{tabular}
+\end{center}
+
+Wszystkie decyzje dla 82 okien i dziewięciu metod były zgodne. Test potwierdza odtwarzalność decyzji po zapisie i odczycie modelu. Ocena trafności wykrywania zdarzeń wymaga niezależnych etykiet.
+
+\paragraph{Planowana integracja z MQTT i panelem HMI.}
+Serwer będzie mógł wczytać detektory raz przy starcie. Po zamknięciu każdego okna przekaże do \texttt{predict\_latest()} bieżące średnie i 12 poprzednich okien po 5 s. Funkcja wymaga ciągłych, kompletnych danych i zwraca wynik oraz decyzję każdej metody dla ostatniego okna. Odbiór strumienia MQTT przez detektor i prezentacja wyników w panelu HMI pozostają do wdrożenia.
+
+\subsection{Ograniczenia i kolejne badanie}
+Do kolejnej próby wybraliśmy prostą regułę przyrostu, IF V2 i SVM V2. Dotychczasowy test oglądaliśmy już przy rozwoju prototypu. Potrzebne jest nowe nagranie ze znanymi czasami wymuszeń i okresami spoczynku. Oznaczenia należy zapisać niezależnie od alarmów. Pozwoli to wyznaczyć precyzję, czułość, F1, średnią precyzję (AP), liczbę fałszywych alarmów na godzinę i opóźnienie wykrycia. Obecne odsetki opisują czas alarmowania, a nie skuteczność detekcji.
 
 \clearpage
 \begingroup

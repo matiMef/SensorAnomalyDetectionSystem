@@ -6,3 +6,7 @@
 *.fls
 *.fdb_latexmk
 *.pdf
+/results/
+.vs/
+__pycache__/
+*.pyc
