@@ -15,7 +15,7 @@ from detect_anomalies import (FEATURES, VIBRATION, WINDOW, UTC_FORMAT, arguments
                               consecutive, load_windows, print_alert_report)
 
 EXPERIMENT = Path(__file__).parent / "data/raw/anomalies_2026-12-05_simulated.csv"
-TOR_METHOD = "IF_TORS"
+TOR_METHODS = ("IF_TORS", "SVM_TORS")
 SENSOR_GROUPS = {
     "AHT20": ["AHT20_temperature", "AHT20_humidity"],
     "BH1750": ["BH1750"],
@@ -26,7 +26,7 @@ METHODS = {
     "V1": "Isolation Forest V1", "V2": "Isolation Forest V2",
     "SVM_V1": "One-Class SVM V1", "SVM_V2": "One-Class SVM V2",
     "XGB_V1": "XGBoost V1", "XGB_V2": "XGBoost V2",
-    TOR_METHOD: "IF V2 (3 tory)",
+    "IF_TORS": "IF V2 (3 tory)", "SVM_TORS": "SVM V2 (3 tory)",
 }
 SETS = {"validation": "Walidacja", "test": "Test", "experiment": "Eksperyment"}
 
@@ -52,13 +52,16 @@ def features(rows, join=None):
     return change, local
 
 
+def svm_model():
+    return make_pipeline(StandardScaler(), OneClassSVM(nu=0.01))
+
+
 def train_models(raw, change, previous, extra):
     models = {}
     for version, data in [("V1", raw), ("V2", change)]:
         models[version] = IsolationForest(random_state=42).fit(data)
         if extra:
-            svm = make_pipeline(StandardScaler(), OneClassSVM(nu=0.01))
-            models["SVM_" + version] = svm.fit(data)
+            models["SVM_" + version] = svm_model().fit(data)
     if extra:
         from xgboost import XGBRegressor
 
@@ -67,7 +70,9 @@ def train_models(raw, change, previous, extra):
             tree = XGBRegressor(n_estimators=100, max_depth=3, learning_rate=0.1,
                                 random_state=42, n_jobs=2)
             models[key] = MultiOutputRegressor(tree).fit(previous, target)
-    models[TOR_METHOD] = {sensor: IsolationForest(random_state=42).fit(change[columns])
+        models["SVM_TORS"] = {sensor: svm_model().fit(change[columns])
+                              for sensor, columns in SENSOR_GROUPS.items()}
+    models["IF_TORS"] = {sensor: IsolationForest(random_state=42).fit(change[columns])
                           for sensor, columns in SENSOR_GROUPS.items()}
     return models
 
@@ -82,7 +87,7 @@ def calibrate_tors(rows, models):
     validation = tor_scores(change.loc[local.index], models)
     center = validation.median()
     scale = validation.quantile(0.99) - center
-    # Przy płaskim ogonie zostaje skala oryginalnego score (zakres od 0 do 1).
+    # Przy zerowej rozpiętości pozostawiamy oryginalną skalę wyniku.
     return center, scale.replace(0, 1.0)
 
 
@@ -109,10 +114,9 @@ def scores(rows, center, scales, models, channel_file=None, join=None, tor_scali
             error = (rows.loc[change.index] - prediction).abs()
             channels[key] = error / scales["change"]
             result[key] = channels[key].max(axis=1)
-    if tor_scaling is not None:
-        tor_center, tor_scale = tor_scaling
-        channels[TOR_METHOD] = (tor_scores(change, models[TOR_METHOD]) - tor_center) / tor_scale
-        result[TOR_METHOD] = channels[TOR_METHOD].max(axis=1)
+    for key, (tor_center, tor_scale) in (tor_scaling or {}).items():
+        channels[key] = (tor_scores(change, models[key]) - tor_center) / tor_scale
+        result[key] = channels[key].max(axis=1)
     return result, channels
 
 
@@ -142,6 +146,9 @@ def load_detector(path):
     for name, saved in bundle["versions"].items():
         if version(name) != saved:
             raise ValueError(f"Zapis wymaga {name}=={saved}. Dopasuj wersję lub ponów trening.")
+    # Starsze zapisy zawierały jedną parę parametrów dla W10.
+    if isinstance(bundle.get("tor_scaling"), tuple):
+        bundle["tor_scaling"] = {"IF_TORS": bundle["tor_scaling"]}
     return bundle
 
 
@@ -156,10 +163,12 @@ def predict_latest(bundle, windows):
     limits = bundle["limits"].loc[0.99]
     result = {key: {"score": float(value), "alarm": bool(value > limits[key])}
               for key, value in values.iloc[-1].items()}
-    if TOR_METHOD in channels:
-        result[TOR_METHOD]["tory"] = {
-            sensor: {"score": float(value), "alarm": bool(value > limits[TOR_METHOD])}
-            for sensor, value in channels[TOR_METHOD].iloc[-1].items()
+    for key in TOR_METHODS:
+        if key not in channels:
+            continue
+        result[key]["tory"] = {
+            sensor: {"score": float(value), "alarm": bool(value > limits[key])}
+            for sensor, value in channels[key].iloc[-1].items()
         }
     return result
 
@@ -175,12 +184,14 @@ def save_results(name, rows, values, limits, out, channels):
             alerts = shared[shared[key] > limit]
             series = (~consecutive(alerts)).sum()
             summary.append([name, key, q, len(shared), len(alerts), series])
-    if TOR_METHOD in channels:
-        available = values[TOR_METHOD].dropna().index
-        for sensor, score in channels[TOR_METHOD].loc[available].items():
-            prefix = f"{TOR_METHOD}_{sensor}"
+    for key in TOR_METHODS:
+        if key not in channels:
+            continue
+        available = values[key].dropna().index
+        for sensor, score in channels[key].loc[available].items():
+            prefix = f"{key}_{sensor}"
             rows[prefix + "_score"] = score
-            rows[prefix + "_alarm"] = score.reindex(rows.index).astype("Float64") > limits.loc[0.99, TOR_METHOD]
+            rows[prefix + "_alarm"] = score.reindex(rows.index).astype("Float64") > limits.loc[0.99, key]
     rows.to_csv(out / f"{name}.csv", date_format=UTC_FORMAT)
     return summary
 
@@ -215,11 +226,11 @@ def report(key, rows, values, channels, limits, full, paginate=False):
     print(f"\n{METHODS[key]}  |  {'dostępne' if full else 'wspólne'} okna"
           f"  |  alarm przy score {op} {sign * limits[key]:.6f}")
     data = rows.loc[score.index].assign(score=sign * score, anomaly=score > limits[key])
-    if key == TOR_METHOD:
+    if key in TOR_METHODS:
         active = channels[key].loc[score.index] > limits[key]
         marks = pd.DataFrame({column: active[sensor] for sensor, columns in SENSOR_GROUPS.items()
                               for column in columns})
-        print_alert_report(data, None, marks, "tor czujnika przekroczył próg W10", paginate)
+        print_alert_report(data, None, marks, "tor czujnika przekroczył próg alarmowy", paginate)
         return
     # Dla IF i SVM nawiasy są tylko wskazówką, nie wyjaśnieniem decyzji modelu.
     rule = {"V1": "fixed", "V2": "change", "SVM_V1": "fixed", "SVM_V2": "change"}.get(key, key)
@@ -253,8 +264,8 @@ def main():
         models = bundle["models"]
         center, scales, limits = bundle["center"], bundle["scales"], bundle["limits"]
         tor_scaling = bundle.get("tor_scaling")
-        if args.report == TOR_METHOD and tor_scaling is None:
-            parser.error("Ten zapis nie zawiera W10. Uruchom trening bez --load.")
+        if args.report in TOR_METHODS and args.report not in (tor_scaling or {}):
+            parser.error(f"Ten zapis nie zawiera {args.report}. Uruchom trening bez --load.")
         if args.basic and "SVM_V1" in models:
             parser.error("Wybierz zapis podstawowy albo usuń --basic.")
         if "SVM_V1" not in models and (args.extra or (args.report or "").startswith(("SVM", "XGB"))):
@@ -272,6 +283,9 @@ def main():
         center = raw.median()
         scales = pd.DataFrame({"fixed": (raw - center).abs().quantile(0.995),
                                "change": change.quantile(0.995), "adaptive": local.quantile(0.995)})
+        # Osobny filtr panelu nie zmienia skal używanych w porównaniu metod.
+        scales["panel_change"] = scales["change"]
+        scales.loc["AHT20_humidity", "panel_change"] = change["AHT20_humidity"].quantile(0.999)
         if (scales <= 0).any().any():
             raise ValueError("Zerowa skala kanału. Sprawdź zmienność danych treningowych.")
         print("Uczę modele i porównuję wyniki...", flush=True)
@@ -288,7 +302,8 @@ def main():
                        ("test", args.data_dir / "test.csv"), ("experiment", args.experiment)]:
         rows = load_windows(path)
         if name == "validation" and not args.load:
-            tor_scaling = calibrate_tors(rows, models[TOR_METHOD])
+            tor_scaling = {key: calibrate_tors(rows, models[key])
+                               for key in TOR_METHODS if key in models}
         values, channels = scores(rows, center, scales, models, out / f"{name}_channels.csv",
                                   tor_scaling=tor_scaling)
         if name == "validation":

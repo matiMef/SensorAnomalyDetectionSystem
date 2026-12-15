@@ -1,0 +1,144 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifPDFTeX
+    \usepackage[T1]{fontenc}
+    \usepackage[utf8]{inputenc}
+    \usepackage{lmodern}
+\else
+    \usepackage{fontspec}
+    \setmainfont{Latin Modern Roman}
+    \setsansfont{Latin Modern Sans}
+    \setmonofont{Latin Modern Mono}
+\fi
+\usepackage[polish]{babel}
+\usepackage{geometry}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\emergencystretch=2em
+\widowpenalty=10000
+\clubpenalty=10000
+
+\geometry{margin=2.5cm}
+
+\begin{document}
+\begin{center}
+{\large Projekt przejściowy \enspace / \enspace Monitorowanie czujników IoT}\\[0.6em]
+{\Large\bfseries Wnioski z pracy panelu i plan dalszych badań}\\[0.7em]
+Mateusz Buchczyk (272816) \qquad Remigiusz Szmyt (272819)
+\end{center}
+
+\section{Analiza wyników uzyskanych podczas pracy systemu}
+
+W trakcie prób z wykorzystaniem pomiarów przesyłanych przez MQTT
+zaobserwowano, że panel HMI wielokrotnie sygnalizował zmiany również w
+okresach, w których nie wprowadzano celowych zakłóceń. Dla projektu istotne
+było ustalenie, jakie zmiany mierzonych wielkości powodowały zgłoszenie
+alarmu i czy kolejnym wskazaniom odpowiadały odrębne zdarzenia.
+
+\subsection{Wpływ zmian warunków otoczenia na liczbę alarmów}
+
+W tabeli~\ref{tab:pomiary} zestawiono wybrane pomiary z 15 grudnia 2026~r.
+Dla każdego wskazania podano wartość poprzedzającą zmianę oraz wartość
+zarejestrowaną w oknie, w którym wystąpił alarm.
+
+\begin{table}[ht]
+\centering
+\caption{Wybrane zmiany wilgotności i przyspieszenia zarejestrowane w panelu HMI}
+\label{tab:pomiary}
+\small
+\begin{tabular}{llll}
+\hline
+Czas lokalny & Wielkość & Poprzednia wartość & Bieżąca wartość \\
+\hline
+21:49:30 & Wilgotność & 51,63\% & 50,77\% \\
+21:49:40 & Drgania MAX & 0,2288~m/s$^2$ & 0,5436~m/s$^2$ \\
+21:49:45 & Drgania MAX & 0,5436~m/s$^2$ & 0,2132~m/s$^2$ \\
+21:49:50 & Wilgotność & 50,21\% & 50,79\% \\
+21:49:55 & Wilgotność & 50,79\% & 51,25\% \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsubsection{Temperatura i wilgotność względna}
+Czujnik AHT20 dostarcza dwóch wielkości, które w wariancie W11 oceniane są
+łącznie. Przykładowo o godzinie 21:49:55 temperatura w obu oknach wynosiła
+23,38~$^\circ$C. W tym samym czasie wilgotność względna wzrosła z 50,79 do
+51,25\%. Różnica wynosząca 0,46 punktu procentowego przekroczyła przyjętą
+wówczas granicę 0,40 punktu procentowego. W tym przypadku podanie w panelu
+jedynie nazwy czujnika nie pozwalało ustalić, która z wielkości uległa
+zmianie.
+
+\subsubsection{Drgania rejestrowane przez akcelerometr ADXL345}
+W oknie rozpoczynającym się o godzinie 21:49:40 średnia z wartości
+maksymalnych przyspieszenia wzrosła o 0,3148~m/s$^2$, a w kolejnym
+zmniejszyła się o 0,3304~m/s$^2$. W obu oknach zgłoszono alarm.
+
+W projekcie wykorzystano bezwzględne wartości przyrostów. Z tego względu
+powrót do poziomu sprzed wstrząsu może zostać oceniony podobnie jak sam
+wstrząs. Przy ocenie działania systemu należy zatem uwzględnić możliwość
+wystąpienia kilku wskazań dotyczących jednego zdarzenia.
+
+\clearpage
+\section{Wnioski dla projektu i zakres dalszych badań}
+
+W dalszych badaniach należy sprawdzić, czy ograniczenie liczby alarmów
+przy niewielkich wahaniach pomiarów wpływa na wykrywanie zakłóceń.
+
+\subsection{Dobór progów alarmowych}
+
+W panelu HMI zgłoszenie alarmu wymaga przekroczenia progu modelu oraz
+granicy przyrostu w co najmniej jednym kanale danego toru. Granice przyrostów
+wyznaczono na podstawie danych treningowych (tabela~\ref{tab:progi}).
+
+\begin{table}[ht]
+\centering
+\caption{Progi bezwzględnych przyrostów przyjęte w panelu HMI}
+\label{tab:progi}
+\small
+\begin{tabular}{lrl}
+\hline
+Wielkość & Percentyl & Wartość progu \\
+\hline
+Temperatura & 99,5 & 0,04~$^\circ$C \\
+Wilgotność & 99,9 & 1,02 punktu procentowego \\
+Oświetlenie & 99,5 & 21,62~lx \\
+Drgania RMS & 99,5 & 0,0082~m/s$^2$ \\
+Drgania MAX & 99,5 & 0,06785~m/s$^2$ \\
+\hline
+\end{tabular}
+\end{table}
+
+W przypadku wilgotności granica wyznaczona na podstawie 99,5. percentyla
+okazała się zbyt niska dla obserwowanych warunków pracy. Po przyjęciu 99,9.
+percentyla żaden z trzech przyrostów wilgotności z tabeli~\ref{tab:pomiary}
+nie przekroczył nowej granicy. Przy ponownej analizie grudniowego nagrania
+tor AHT20 wskazał wszystkie siedem okien wymuszenia. Wynik ten dotyczy
+jednej próby.
+
+\subsection{Wpływ sposobu przetwarzania pomiarów na czas zgłoszenia alarmu}
+
+W trakcie prób obserwowano opóźnienie rzędu 2--3~s pomiędzy wyświetleniem
+pomiaru a zgłoszeniem alarmu. Panel prezentuje ostatni odczyt, podczas gdy
+obliczenie średniej wymaga zakończenia okna 5~s. W przypadku AHT20 ocenę
+przeprowadza się obecnie po odebraniu pierwszej pary pomiarów w oknie.
+Uwzględniono również kierunek zmiany, aby ograniczyć ponowne zgłoszenia
+podczas powrotu do wartości sprzed wymuszenia. Wpływ tych zmian na czas
+reakcji wymaga osobnego pomiaru.
+
+\subsection{Rozszerzenie zbioru danych i ocena detektora}
+
+W 4053 z 4108 okien walidacyjnych przyrost natężenia oświetlenia wynosił
+zero. Przykład ten wskazuje na potrzebę uwzględnienia większej różnorodności
+warunków pracy. Dnia 15 grudnia rozpoczęto dodatkową rejestrację wszystkich
+sześciu wielkości. Dotychczasowy zbiór zostanie uzupełniony o pełne sesje
+dzienne i nocne, z zachowaniem również okresów sporadycznych wymuszeń.
+
+Często powtarzające się zakłócenia mogą zostać uznane przez model za typowe.
+Z tego względu oba modele, przed rozszerzeniem zbioru i po jego
+rozszerzeniu, należy ocenić na tej samej odrębnej sesji. Niezależny zapis
+czasu wymuszeń i okresów bez zakłóceń pozwoli ocenić, czy zmniejszeniu
+liczby fałszywych alarmów towarzyszy zachowanie zdolności wykrywania
+zdarzeń.
+
+\end{document}

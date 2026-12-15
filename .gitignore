@@ -7,6 +7,8 @@
 *.fdb_latexmk
 *.pdf
 /results/
+/webpanel/results/
 .vs/
 __pycache__/
 *.pyc
+AGENTS.md
