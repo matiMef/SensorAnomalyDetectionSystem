@@ -481,7 +481,7 @@ W zbiorze eksperymentalnym warunek ten spełniały 82 z 94 okien. Pierwsze 12 ok
 \clearpage
 \section{Porównanie metod wykrywania anomalii}
 
-Celem badań było określenie wpływu sposobu reprezentacji pomiarów i doboru progu decyzyjnego na liczbę oraz czas występowania alarmów. Jako punkt odniesienia dla metod uczenia maszynowego przyjęto trzy reguły progowe. W każdej z nich oceniano inną właściwość przebiegu czasowego.
+Celem badań było określenie wpływu sposobu reprezentacji pomiarów i doboru progu decyzyjnego na liczbę oraz czas występowania alarmów. Zgodnie z wnioskami z przeglądu literatury porównano Isolation Forest i One-Class SVM na tych samych cechach. Badanie rozszerzono o ocenę błędu prognozy kolejnej obserwacji i porównanie wspólnego modelu z osobnymi modelami dla trzech czujników. Jako punkt odniesienia przyjęto trzy reguły progowe, których decyzję można powiązać z przekroczeniem granicy w konkretnym kanale.
 
 \subsection{Metody progowe}
 
@@ -492,7 +492,7 @@ Niech $x_{t,j}$ oznacza średnią wartość pomiaru w oknie $t$ dla kanału $j$,
 \item odchylenie od lokalnej mediany $|x_{t,j}-m_{t,j}|$, gdzie $m_{t,j}$ wyznaczono z okien od $t-12$ do $t-1$.
 \end{enumerate}
 
-Różnica pomiędzy drugą a trzecią regułą jest szczególnie widoczna po skokowej zmianie mierzonej wielkości. Jeżeli po wzroście temperatury następuje jej stabilizacja, przyrost w kolejnym oknie jest bliski zeru. Odchylenie od lokalnej mediany może się nadal utrzymywać, dopóki w poprzedzającej minucie przeważają pomiary sprzed zmiany. W metodzie adaptacyjnej zmianie ulega zatem środek przedziału odniesienia, przy zachowaniu ustalonej szerokości.
+Stały przedział włączono do porównania, aby sprawdzić reakcję na utrzymujące się przesunięcie poziomu pomiarów. Reguła przyrostu służyła do wykrywania nagłych zmian, a reguła adaptacyjna do oceny odchylenia od niedawnych warunków pracy. Jeżeli po wzroście temperatury następuje jej stabilizacja, przyrost w kolejnym oknie jest bliski zeru. Odchylenie od lokalnej mediany może się nadal utrzymywać, dopóki w poprzedzającej minucie przeważają pomiary sprzed zmiany. W metodzie adaptacyjnej zmianie ulega zatem środek przedziału odniesienia, przy zachowaniu ustalonej szerokości.
 
 \subsection{Normalizacja i wyznaczanie progów alarmowych}
 
@@ -505,23 +505,29 @@ Alarm rejestrowano, gdy $S_t>k$. W podstawowym wariancie badań za $k$ przyjęto
 \clearpage
 \subsection{Zastosowanie metod uczenia maszynowego}
 
-Dla każdej z trzech metod uczenia maszynowego rozpatrzono dwa warianty. Wariant V1 dotyczył wartości pomiarów, a wariant V2 ich zmian pomiędzy kolejnymi oknami. W przypadku metod opisujących rozkład obserwacji zmieniano wektor wejściowy. W przypadku regresji zmianie podlegała wielkość prognozowana.
+Dla każdej z trzech metod uczenia maszynowego rozpatrzono dwa warianty. Wariant V1 dotyczył wartości pomiarów, a wariant V2 ich zmian pomiędzy kolejnymi oknami. W przypadku metod opisujących rozkład obserwacji zmieniano wektor wejściowy. W przypadku regresji zmianie podlegała wielkość prognozowana. Dla Isolation Forest V2 dodatkowo zbadano wariant z trzema modelami.
 
 \subsubsection{Isolation Forest}
 
-W metodzie Isolation Forest (IF) wykorzystuje się losowe podziały zbioru obserwacji. W kolejnych węzłach drzewa losowana jest cecha oraz wartość podziału. Obserwacje położone w słabo reprezentowanych obszarach przestrzeni cech można na ogół odizolować w mniejszej liczbie kroków~\cite{liu2008}. W wariancie V1 każdą obserwację opisano za pomocą pięciu średnich z danego okna. W wariancie V2 zastosowano pięć bezwzględnych wartości przyrostów. Dla obu wariantów zbudowano oddzielne zespoły drzew.
+Isolation Forest (IF) wybrano do pierwszego prototypu, ponieważ pozwala wspólnie ocenić kilka cech i uczyć się na pomiarach bez etykiet zakłóceń~\cite{liu2008,sklearn_docs}. W kolejnych węzłach drzewa losuje się cechę oraz wartość podziału. Obserwacje położone w słabo reprezentowanych obszarach przestrzeni cech można na ogół odizolować w mniejszej liczbie kroków. W wariancie V1 każdą obserwację opisano za pomocą pięciu średnich z danego okna. W wariancie V2 zastosowano pięć bezwzględnych wartości przyrostów. Dla obu wariantów zbudowano oddzielne zespoły drzew.
 
 \subsubsection{One-Class SVM}
 
-Metodę One-Class SVM (SVM) zastosowano do wyznaczenia granicy obszaru zajmowanego przez typowe obserwacje~\cite{scholkopf2001}. Wykorzystano takie same wektory cech jak w obu wariantach IF. Przed uczeniem przeprowadzono standaryzację każdej cechy na podstawie średniej i odchylenia standardowego ze zbioru treningowego. Zastosowano jądro radialne oraz parametr $\nu=0{,}01$. Próg alarmowy wyznaczono niezależnie od wartości tego parametru na podstawie wyników walidacji.
+One-Class SVM (SVM) wybrano jako metodę opartą na wyznaczeniu granicy obszaru typowych obserwacji~\cite{scholkopf2001}. Wykorzystanie tych samych wektorów cech co w IF pozwoliło porównać wpływ przejścia od wartości do przyrostów dla dwóch różnych mechanizmów detekcji. Przed uczeniem przeprowadzono standaryzację każdej cechy na podstawie średniej i odchylenia standardowego ze zbioru treningowego. Zastosowano jądro radialne oraz parametr $\nu=0{,}01$. Próg alarmowy wyznaczono niezależnie od wartości tego parametru na podstawie wyników walidacji.
 
 \subsubsection{Regresja z wykorzystaniem XGBoost}
 
-Dla każdego kanału zbudowano odrębny model regresyjny. Danymi wejściowymi było pięć wartości z poprzedniego okna. W wariancie V1 prognozowano bezpośrednio kolejną wartość pomiaru. W wariancie V2 prognozowano przyrost z uwzględnieniem jego znaku, a następnie dodawano go do poprzedniego pomiaru. Pozwoliło to odróżnić wzrost mierzonej wielkości od jej spadku. W każdym modelu zastosowano 100 drzew o maksymalnej głębokości 3 i współczynnik uczenia równy 0,1.
+XGBoost wybrano do sprawdzenia, czy różnica między prognozą a rzeczywistym odczytem może służyć do wykrywania zakłóceń. Regresja z wykorzystaniem zespołu drzew umożliwia uwzględnienie nieliniowych zależności między kanałami~\cite{chen2016}. Dla każdego kanału zbudowano odrębny model, którego danymi wejściowymi było pięć wartości z poprzedniego okna. W wariancie V1 prognozowano bezpośrednio kolejną wartość pomiaru. W wariancie V2 prognozowano przyrost z uwzględnieniem jego znaku, a następnie dodawano go do poprzedniego pomiaru. W każdym modelu zastosowano 100 drzew o maksymalnej głębokości 3 i współczynnik uczenia równy 0,1.
 
 W obu wariantach bezwzględny błąd prognozy odniesiono do skali przyrostów danego kanału. Za wynik dla całego okna przyjęto największy z pięciu znormalizowanych błędów. Takie postępowanie umożliwiło uczenie modeli na podstawie kolejnych pomiarów bez konieczności ręcznego oznaczania anomalii.
 
 \clearpage
+\subsection{Isolation Forest z osobnymi modelami dla trzech czujników}
+
+W10 wykorzystuje te same bezwzględne przyrosty, 18\,072 okna treningowe i ustawienia IF co model wspólny W5. Trzy osobne modele oceniają temperaturę i wilgotność (AHT20), natężenie oświetlenia (BH1750) oraz RMS i MAX (ADXL345). Do oceny potrzeba dwóch kolejnych okien 5~s z kompletem kanałów.
+
+Ocenę nietypowości $a_{t,g}$ okna $t$ w torze $g$ znormalizowano jako $z_{t,g}=(a_{t,g}-m_g)/s_g$. Z 4108 wspólnych okien walidacyjnych wyznaczono medianę $m_g$ i 99. percentyl $q_g$ oceny. Skala $s_g$ wynosi $q_g-m_g$ lub 1 przy zerowej różnicy. Próg wyznaczono jako 99. percentyl wyników $\max_g z_{t,g}$ na walidacji. Tor zgłasza alarm po przekroczeniu tej granicy, a alarm ogólny występuje, gdy zgłosi go dowolny tor.
+
 \subsection{Wpływ doboru wielkości pomiarowych na wyniki detekcji}
 
 W pierwszym etapie badań uwzględniono również ciśnienie atmosferyczne. Mediana ciśnienia w październikowym zbiorze testowym wynosiła 1009,11~hPa, a w grudniowej serii pomiarowej 991,46~hPa. Różnica wynosząca 17,65~hPa mogła wynikać ze zmiany warunków atmosferycznych pomiędzy sesjami. Na stanowisku nie prowadzono niezależnego pomiaru odniesienia, który umożliwiłby ustalenie przyczyny tej różnicy.
@@ -558,7 +564,7 @@ Po ponownym wyznaczeniu parametrów dla pięciu kanałów liczba okien alarmowyc
 \section{Wyniki badań i analiza działania systemu}
 \subsection{Częstość występowania alarmów}
 
-Dla każdej metody określono liczbę okien, w których przekroczono próg alarmowy, oraz liczbę serii takich okien. Za jedną serię przyjęto ciąg kolejnych okien alarmowych. Przerwa w pomiarach lub wystąpienie okna bez alarmu kończyły serię. Rozróżnienie to umożliwiło opisanie zarówno czasu utrzymywania się alarmu, jak i liczby odrębnych komunikatów przekazywanych użytkownikowi.
+Dla każdej metody określono liczbę okien, w których przekroczono próg alarmowy, oraz liczbę serii takich okien. Za jedną serię przyjęto ciąg kolejnych okien alarmowych. Przerwa w pomiarach lub wystąpienie okna bez alarmu kończyły serię. Rozróżnienie to umożliwiło opisanie czasu utrzymywania się alarmu i liczby odrębnych wpisów w raporcie terminalowym.
 
 \begin{table}[ht]
 \centering
@@ -579,6 +585,7 @@ SVM V1 & 42 & 41 & 1666 & 694 & 82 & 1 \\
 SVM V2 & 42 & 40 & 45 & 42 & 34 & 8 \\
 XGBoost V1 & 17 & 7 & 3521 & 89 & 24 & 8 \\
 XGBoost V2 & 37 & 35 & 95 & 94 & 64 & 14 \\
+IF V2 (W10, trzy tory) & 38 & 25 & 52 & 44 & 53 & 13 \\
 \hline
 \end{tabular}
 \end{table}
@@ -614,11 +621,48 @@ Dowolny kanał & 3523 & 26 & 91 & 82 & 42 & 69 \\
 \end{tabular}
 \end{table}
 
-W październikowym zbiorze testowym w 3519 oknach temperatura wykraczała poza stały przedział odniesienia. W grudniu odnotowano tylko jedno takie przekroczenie. Jednocześnie w każdym z 82 okien grudniowych obie miary przyspieszenia przekroczyły granice stałych przedziałów. Pomiędzy sesjami zmieniono położenie i orientację akcelerometru. Zmiana warunków jego zamocowania mogła mieć wpływ na poziom drgań tła, jednak jej wpływu nie wyodrębniono w osobnym doświadczeniu.
+W październikowym zbiorze testowym w 3519 oknach temperatura wykraczała poza stały przedział odniesienia. W grudniu odnotowano jedno takie przekroczenie. Jednocześnie w każdym z 82 wspólnych okien grudniowych obie miary przyspieszenia przekroczyły granice stałych przedziałów. Możliwe przyczyny zmiany poziomu drgań omówiono w podrozdziale~\ref{sec:adxl-orientacja}.
 
 Różnicę pomiędzy kryteriami można prześledzić na przykładzie pomiaru temperatury. Dla stałego przedziału mediana treningowa wynosiła 26,30~$^\circ$C, a górna granica około 28,06~$^\circ$C. Pomiędzy oknami rozpoczynającymi się o 20:17:40 i 20:17:45 temperatura wzrosła z 25,10 do 26,81~$^\circ$C. Przyrost o 1,71~$^\circ$C przekroczył granicę 0,03~$^\circ$C przyjętą dla zmian pięciosekundowych. Wartość końcowa nadal mieściła się w stałym przedziale. Jego górną granicę przekroczono o 20:18:15, gdy zarejestrowano 28,14~$^\circ$C.
 
 W tym samym czasie wilgotność względna osiągnęła 78,54\%. Jednoczesna zmiana kilku wielkości utrudnia przypisanie alarmu modelu wielowymiarowego do pojedynczego czujnika. Z tego względu wyniki analizy kanałów w tabeli~\ref{tab:kanaly} odnoszą się wyłącznie do reguł progowych.
+
+\clearpage
+\subsection{Wpływ orientacji i mocowania akcelerometru ADXL345}
+\label{sec:adxl-orientacja}
+
+ADXL345 mierzy przyspieszenie w trzech osiach. Na jego odczyt składają się m.in. składowa statyczna związana z grawitacją oraz składowa dynamiczna związana z ruchem lub wstrząsem. Producent przedstawia odpowiedzi osi dla kilku orientacji względem grawitacji. Czujnik może pracować w różnych orientacjach. Obrót w spoczynku zmienia jednak rozkład składowej grawitacyjnej między osiami, a jego wpływ na RMS i MAX zależy od sposobu obliczania tych miar~\cite{adxl345_datasheet,adxl345_an1077}.
+
+Mocowanie wpływa na sposób przenoszenia drgań z badanego obiektu na czujnik. Analog Devices zaleca umieszczenie układu blisko sztywnego punktu mocowania płytki, aby ograniczyć wpływ drgań samej płytki~\cite{adxl345_datasheet}. W kolejnej próbie bazowej należy zachować to samo miejsce, orientację i sposób zamocowania modułu podczas rejestracji danych do uczenia, walidacji i testu. Pozwoli to porównać reakcję detektora przy jednakowych warunkach pomiaru. Wpływ orientacji i wpływ mocowania należy następnie zbadać w oddzielnych próbach, zmieniając po jednym czynniku.
+
+W zarejestrowanych danych dostępne są dwie zagregowane miary przyspieszenia. Ustalenie wpływu orientacji na ich wartości wymaga sprawdzenia obliczeń RMS i MAX w oprogramowaniu ESP32, w szczególności sposobu uwzględniania składowej grawitacyjnej. W październiku i grudniu warunki pomiaru różniły się, a w grudniowym doświadczeniu zmieniano położenie modułu. Na podstawie tych sesji można stwierdzić zmianę poziomu mierzonych cech. Przypisanie jej orientacji, mocowaniu albo zmianie rzeczywistych drgań wymaga serii kontrolnych z zapisem odczytów z poszczególnych osi.
+
+\clearpage
+\subsubsection{Plan próby kontrolnej orientacji ADXL345}
+\label{sec:proba-adxl}
+
+Zaplanowano dwie niezależne sesje pomiarowe. W każdej z nich moduł zostanie ustawiony kolejno płasko (A1), obrócony o $90^\circ$ i $180^\circ$ wokół tej samej osi (B i C), a następnie przywrócony do położenia początkowego (A2). Porównanie A1 z A2 pozwoli sprawdzić, czy po ponownym zamocowaniu utrzymuje się zbliżony poziom tła. W całej serii należy zachować położenie punktu mocowania, typ uchwytu, parametry pomiaru oraz miejsce wymuszenia. W osobnej próbie wpływ mocowania zostanie oceniony przy stałej orientacji.
+
+\begin{table}[htbp]
+\centering
+\caption{Plan rejestracji dla jednego ustawienia ADXL345}
+\label{tab:proba-adxl}
+\small
+\begin{tabular}{ll}
+\hline
+Czas od rozpoczęcia & Czynność \\
+\hline
+0--75 s & Zbieranie historii po zamocowaniu modułu \\
+75--195 s & Odcinek kontrolny bez wymuszeń \\
+Około 200, 220 i 240 s & Lekkie stuknięcia w oznaczonym punkcie stanowiska \\
+Do co najmniej 260 s & Rejestracja po ostatnim wymuszeniu \\
+\hline
+\end{tabular}
+\end{table}
+
+Dla każdego ustawienia zostaną zapisane rzeczywiste czasy stuknięć oraz granice odcinka kontrolnego. Nagrania zostaną ocenione przy tych samych modelach i progach. W odcinku bez wymuszeń porównane zostaną mediany RMS i MAX, udział okien alarmowych oraz liczba serii. Stuknięcie zostanie uznane za wykryte, jeżeli nowa seria alarmowa rozpocznie się w oknie zawierającym jego znacznik czasu lub w następnym oknie. Alarmy rozpoczęte przed wymuszeniem zostaną uwzględnione osobno.
+
+Wyniki próby posłużą do ustalenia zakresu danych do ponownego uczenia. Przy stałym montażu zbiór treningowy powinien obejmować kilka niezależnych sesji w docelowym ustawieniu. Jeżeli różne orientacje należą do normalnej eksploatacji, należy uwzględnić je w danych do uczenia i walidacji. Przydatność nowego detektora zostanie oceniona w osobnej sesji testowej z oznaczonymi wymuszeniami.
 
 \clearpage
 \subsection{Wpływ progu decyzyjnego na liczbę alarmów}
@@ -644,6 +688,7 @@ SVM V1 & 2067 & 1666 & 1408 & 82 & 82 & 82 \\
 SVM V2 & 87 & 45 & 26 & 35 & 34 & 34 \\
 XGBoost V1 & 3703 & 3521 & 3521 & 31 & 24 & 24 \\
 XGBoost V2 & 150 & 95 & 44 & 66 & 64 & 51 \\
+IF V2 (W10, trzy tory) & 113 & 52 & 15 & 64 & 53 & 42 \\
 \hline
 \end{tabular}
 \end{table}
@@ -682,6 +727,7 @@ SVM V1 & 6 & 5 & 7 & 36 \\
 SVM V2 & 6 & 5 & 7 & 5 \\
 XGBoost V1 & 6 & 3 & 7 & 1 \\
 XGBoost V2 & 6 & 4 & 7 & 24 \\
+IF V2 (W10, trzy tory) & 6 & 5 & 7 & 12 \\
 \hline
 \end{tabular}
 \end{table}
@@ -691,25 +737,44 @@ Wstrząsy wystąpiły przed uzyskaniem pełnej minuty historii, dlatego w pierws
 W dodatkowej symulacji przeniesiono 12 ostatnich okien na początek kopii przebiegu, wykorzystując je do wyznaczenia początkowej mediany. Pominięto również pierwsze okno za miejscem połączenia, dla którego nie można było wyznaczyć rzeczywistego przyrostu. Spośród 81 pozostałych okien reguła adaptacyjna wskazała 73 okna w czterech seriach. Ponieważ wykorzystano późniejsze pomiary, symulację potraktowano wyłącznie jako ilustrację wpływu warunków początkowych. W pracy ciągłej wymaganą historię należy zgromadzić przed rozpoczęciem właściwego doświadczenia.
 
 \clearpage
+\subsection{Porównanie wspólnego modelu IF V2 z trzema torami}
+
+W10 wskazał więcej okien niż W5 w teście październikowym (52 wobec 43), a w grudniowym odcinku mniejszej zmienności wskazał 12 z 36 okien wobec 19 dla W5. Tor odpowiadający badanemu wymuszeniu zgłosił alarm w każdym oknie trzech wybranych odcinków (ADXL345 w 6 oknach wstrząsów, BH1750 w 5 oknach zmian oświetlenia i AHT20 w 7 oknach zmian temperatury i wilgotności). W części tych okien alarm zgłaszały także inne tory. W10 pozwala wskazać tor alarmujący, a model wspólny może wykrywać nietypowe zależności między czujnikami. Porównanie trafności obu wariantów wymaga prób z pojedynczymi, niezależnie oznaczonymi wymuszeniami.
+
 \subsection{Raportowanie i odtwarzanie decyzji detektorów}
 
 W prototypie zaimplementowano prezentację wyników w terminalu. Dla każdej serii alarmowej podawany jest czas rozpoczęcia pierwszego i zakończenia ostatniego okna oraz liczba okien w serii. Zestawienie szczegółowe zawiera wartości pięciu wielkości pomiarowych i wynik wybranej metody. Umożliwia to prześledzenie zmian zachodzących w czasie trwania alarmu.
 
-W przypadku reguł progowych wyróżniono pomiary, dla których przekroczono granicę danej reguły. Dla modeli regresyjnych wyróżnienie dotyczy przekroczenia dopuszczalnego błędu prognozy. W przypadku IF oraz SVM zastosowano pomocniczo regułę stałego przedziału w wariancie V1 i regułę przyrostu w wariancie V2. Ponieważ modele te oceniają łącznie pięć cech, możliwe jest wystąpienie alarmu również w oknie, w którym żadna z cech nie przekroczyła indywidualnej granicy pomocniczej.
+W przypadku reguł progowych wyróżniono pomiary, dla których przekroczono granicę danej reguły. Dla modeli regresyjnych wyróżnienie dotyczy przekroczenia dopuszczalnego błędu prognozy. W przypadku wspólnych modeli IF i SVM zastosowano pomocniczo regułę stałego przedziału w wariancie V1 i regułę przyrostu w wariancie V2. Ponieważ modele te oceniają łącznie pięć cech, możliwe jest wystąpienie alarmu również w oknie, w którym żadna z cech nie przekroczyła indywidualnej granicy pomocniczej. W W10 wyróżniono wartości należące do torów zgłaszających alarm. Oceny i decyzje tych torów zapisano również w CSV.
 
 Po zakończeniu uczenia i kalibracji zapisano modele wraz z parametrami standaryzacji, medianami, skalami i progami decyzyjnymi. W zapisie uwzględniono również kolejność kanałów, długość okna, wymaganą długość historii i wersje bibliotek. Umożliwia to ponowne wykorzystanie detektorów bez powtarzania procesu uczenia.
 
-Po odczytaniu zapisanych parametrów przetworzono kolejno 82 okna zbioru eksperymentalnego, udostępniając każdorazowo historię poprzedzającą ocenianą obserwację. Dla dziewięciu metod uzyskano łącznie 738 decyzji zgodnych z wynikami analizy całego pliku. W ten sposób potwierdzono zgodność obu sposobów przetwarzania dla badanego przebiegu.
+Po odczytaniu zapisanych parametrów przetworzono kolejno 82 okna zbioru eksperymentalnego, udostępniając każdorazowo historię poprzedzającą ocenianą obserwację. Wszystkie 820 decyzji dziesięciu metod oraz 246 decyzji poszczególnych torów W10 było zgodnych z analizą całego pliku.
 
-\subsection{Wnioski i kierunki dalszych badań}
+\clearpage
+\subsection{Wnioski z porównania metod}
 
-W przeprowadzonym doświadczeniu wykorzystanie przyrostów umożliwiło rozdzielenie okresów zmian w przebiegu, dla którego część metod opartych na wartościach pomiarów sygnalizowała alarm przez cały czas obserwacji. W okresie mniejszej zmienności spośród 36 okien metodą SVM V2 wskazano 5, regułą przyrostu 9, a metodą IF V2 19. Ponieważ granice odcinków określono po analizie pomiarów, wyniki te nie pozwalają na wyznaczenie liczby fałszywych alarmów.
+Reguła przyrostu ujawniła zmiany temperatury wcześniej niż stały przedział. Reguła adaptacyjna pozwoliła śledzić odchylenia utrzymujące się po skoku, przy czym wymagała minuty wcześniejszych pomiarów. W badanej próbie warunek ten uniemożliwił ocenę początkowych wstrząsów metodą adaptacyjną. Zależność od długości historii należy uwzględnić przy rozruchu prototypu i po przerwach w transmisji.
 
-W dalszych badaniach przewidziano niezależną rejestrację początku i końca każdego zakłócenia oraz powtórzenie prób przy ustalonym położeniu czujników. Pozwoli to wyznaczyć precyzję, czułość, miarę F1 i opóźnienie wykrycia zdarzenia. Kolejnym etapem prac będzie połączenie detektora ze strumieniem MQTT oraz prezentacja przebiegów i historii alarmów w panelu HMI.
+Zastąpienie wartości przyrostami umożliwiło wydzielenie krótszych serii w grudniowym nagraniu. IF V1 i SVM V1 zgłaszały alarm przez wszystkie 82 wspólne okna. Warianty V2 podzieliły wskazania odpowiednio na 13 i 8 serii. W przedziale mniejszej zmienności spośród 36 okien SVM V2 wskazał 5, reguła przyrostu 9, a IF V2 wskazał 19. Wyniki uzasadniają dalsze porównanie SVM V2 i IF V2 z prostą regułą przyrostu na niezależnie oznaczonych zdarzeniach. Granice obecnych odcinków wyznaczono po obejrzeniu danych, dlatego podane liczby opisują zachowanie detektorów w badanym nagraniu. Do oceny trafności potrzebny jest odrębny zapis zdarzeń.
+
+Wpływ sposobu prognozowania zależał od zbioru. XGBoost V2 wskazał 95 okien w teście wobec 3521 w wariancie V1, natomiast w grudniu wskazał 64 okna wobec 24 w V1. Same liczby alarmów nie pozwalają ocenić, która z tych prognoz wspiera skuteczniejszą detekcję. W dalszej próbie oba modele należy porównać z prognozą zakładającą utrzymanie poprzedniej wartości. W takim przypadku błąd bezwzględny odpowiada przyrostowi używanemu w prostej regule progowej.
+
+\subsection{Przygotowanie nowego zbioru treningowego i walidacja}
+
+Za priorytet dalszych prac uznano przygotowanie bardziej reprezentatywnego zbioru treningowego i ponowne dopasowanie na nim detektora. Dane do uczenia i kalibracji pochodziły z fragmentów jednej rejestracji. Liczba okien alarmowych stałego przedziału wzrosła z 19 w walidacji do 3523 w teście o zbliżonej długości, a w przypadku SVM V1 z 42 do 1666. Wyniki wskazują na ograniczoną przenośność części modeli i progów między okresami pomiarowymi. W grudniowym nagraniu zmiana percentyla walidacyjnego nie usuwała ciągłego alarmu stałego przedziału, IF V1 ani SVM V1.
+
+\begin{enumerate}
+\item Zarejestrować normalną pracę w kilku niezależnych sesjach i o różnych porach, przy powtarzalnym mocowaniu ADXL345 i tych samych parametrach pomiaru. Zapisać konfigurację czujnika i sprawdzić sposób obliczania RMS oraz MAX. Jeżeli zmiany położenia mają należeć do normalnej eksploatacji, zarejestrować je w kontrolowanych warunkach i sprawdzić, czy wymagają zmiany cech albo osobnej kalibracji.
+\item Rozdzielić całe sesje na zbiory treningowy, walidacyjny i testowy. Na treningu dopasować modele i parametry przygotowania cech, na osobnej walidacji ustalić progi, a test pozostawić do końcowej oceny. Sprawdzić, czy filtr oparty na 99,5. percentylu drgań usuwa zakłócenia, czy również rzadsze przypadki poprawnej pracy.
+\item W sesji kontrolowanej wymuszać po jednej zmianie i niezależnie zapisywać jej rodzaj, początek oraz koniec. Zachować odcinki kontrolne bez wymuszeń i zapewnić co najmniej minutę historii przed pierwszą próbą. Po ustaleniu zasady dopasowania serii alarmowych do zdarzeń obliczyć precyzję, czułość, F1, liczbę fałszywych alarmów na godzinę oraz czas do pierwszego alarmu.
+\end{enumerate}
+
+Po tej weryfikacji przewidziano połączenie detektora ze strumieniem MQTT oraz prezentację przebiegów i historii alarmów w panelu HMI.
 
 \clearpage
 \begingroup
-\small
+\footnotesize
 \bibliographystyle{unsrt}
 \bibliography{bibliografia}
 \endgroup

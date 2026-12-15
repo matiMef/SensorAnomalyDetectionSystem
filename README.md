@@ -19,7 +19,7 @@ ESP32 Nodes -> Server Backend -> AI Model Inference -> Web Application Dashboard
 - **Feature Engineering**: The baseline uses five channel means. The comparison also evaluates changes and local deviations.
 - **Research Objective**: Comparative evaluation of different machine learning models (e.g., Isolation Forest, Autoencoders, One-Class SVM) for performance, detection latency, and accuracy in industrial anomaly detection.
 
-## Compare all nine methods
+## Compare all ten methods
 
 ```sh
 python -m pip install pandas scikit-learn joblib xgboost
@@ -29,7 +29,8 @@ python compare_features.py
 All detectors use temperature, humidity, light, acceleration RMS and acceleration MAX.
 The menu shows both chronological results (E) and a separate replay (M) using
 the last minute as initial history. The replay uses future observations.
-Use P to compare, 1-9 to inspect a report and 0 to exit.
+Use P to compare, 1-10 to inspect a report and 0 to exit. Method 10 (`IF_TORS`)
+fits a separate Isolation Forest to each sensor and reports which sensors triggered.
 
 ## Run the offline Isolation Forest prototype
 
