@@ -5,9 +5,8 @@ on:
   push:
     branches: [main]
     paths:
-      - '**/*.tex'
       - '**/docs/*.tex'
-      - '**/*.bibliografia.bib'
+      - '**/docs/*.bibliografia.bib'
       - '.github/workflows/latex.yml'
   workflow_dispatch:
 
