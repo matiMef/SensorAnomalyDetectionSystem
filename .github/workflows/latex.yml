@@ -6,7 +6,7 @@ on:
     branches: [main]
     paths:
       - '**/*.tex'
-      - 'bibliografia.bib'
+      - '**/*.bibliografia.bib'
       - '.github/workflows/latex.yml'
   workflow_dispatch:
 

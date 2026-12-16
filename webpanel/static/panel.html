@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitor czujników</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6fa;color:#172939;font:15px system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main,nav{max-width:1080px;margin:auto;padding:0 24px}
+header{background:#12283c;color:white}
+nav,.row,article,li{display:flex;align-items:center;justify-content:space-between;gap:12px}
+nav{height:68px}
+nav b{display:flex;gap:12px;align-items:center;font-size:17px}
+nav a{color:white;font-size:13px;text-underline-offset:4px}nav svg{width:30px;color:#55dfcc}
+#source{color:#ffdc91;font-size:14px}
+h1{font-size:26px;margin:26px 0 18px;letter-spacing:-.7px}
+h2{font-size:17px;margin:0}
+small,time,footer{font-size:13px;color:#576d81}
+#cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+section,article{background:white;border:1px solid #dfe6ee;border-radius:14px;padding:18px 20px}
+section strong{font-size:30px;letter-spacing:-1px}
+section div+div{margin:9px 0}
+section svg{display:block;width:100%;height:44px}
+section.alert,article.alert{background:#fff5ee;border-color:#efb28b}
+article{margin:20px 0;border-left:5px solid #8296ac;flex-wrap:wrap}
+article.alert{border-left-color:#d35a1c;color:#a43d08}
+article.ok{border-left-color:#008171}
+.tag{font-size:12px;background:#edf3f7;border-radius:6px;padding:4px 7px;color:#526679}
+ul{margin:12px 0 0;padding:0;max-height:260px;overflow:auto}
+li{border-top:1px solid #e8edf2;padding:12px 0;justify-content:flex-start}
+li{align-items:flex-start}li div{display:grid;gap:4px}li time{padding-top:2px}li b{color:#a44111;font-size:14px}
+footer{margin:14px 0 24px}
+@media(max-width:740px){#cards{grid-template-columns:repeat(2,1fr);gap:8px}main,nav{padding:0 12px}section,article{padding:12px}section strong{font-size:23px}section .row{flex-wrap:wrap;gap:4px}nav b,h1{font-size:16px}nav svg{display:none}nav{height:58px}}
+</style>
+<header><nav><b><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M0 17h7l5-12 7 22 5-10h8"/></svg>Monitor czujników</b><span id="source">Łączenie…</span><a id="switch" href="/demo">Demo</a></nav></header>
+<main>
+<div class="row"><h1>Bieżące pomiary</h1><time id="clock"></time></div>
+<div id="cards"></div>
+<article id="state" role="status"><b id="decision">Oczekiwanie na dane</b><small>W11 · SVM + próg zmiany · okna 5 s</small></article>
+<section><div class="row"><h2>Ostatnie alarmy</h2><small>Poprzednia wartość → bieżąca</small></div><ul id="events"></ul></section>
+<footer>Alarmy AHT20 dotyczą kolejnych par odczytów, pozostałe dotyczą średnich z 5 s. Wykresy pokazują średnie z ostatnich 3 minut. Ciśnienie jest tylko wyświetlane. <span id="errors"></span></footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const demo = location.pathname === '/demo' || location.pathname === '/demo/';
+if (demo) {
+  $('switch').href='/';
+  $('switch').textContent='Na żywo';
+  document.title='Demo · Monitor czujników';
+}
+const channels = [
+  ['AHT20_temperature','Temperatura','°C',2],['AHT20_humidity','Wilgotność','%',2],
+  ['BMP280_pressure','Ciśnienie','hPa',2],['BH1750','Oświetlenie','lx',2],
+  ['ADXL345_accel_rms','Drgania RMS','m/s²',4],['ADXL345_accel_max','Drgania MAX','m/s²',4]
+];
+const clock = t => new Date(t*1000).toLocaleTimeString('pl-PL');
+for (const [key,label,unit] of channels){
+  $('cards').insertAdjacentHTML('beforeend',`<section id="${key}">
+    <div class="row"><b>${label}</b><span class="tag">${key.split('_')[0]}</span></div>
+    <div><strong>—</strong> ${unit}</div>
+    <svg viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true"><path fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <small>Brak danych</small></section>`);
+}
+function draw(key,digits,data){
+  const card=$(key), [value,t]=data.latest[key] || [];
+  const fresh=t!==undefined && data.time-t<15;
+  const alarm=data.changed.includes(key);
+  card.classList.toggle('alert',alarm);
+  card.querySelector('strong').textContent=fresh?value.toFixed(digits).replace('.',','):'—';
+  card.querySelector('small').textContent=fresh?'Odczyt '+clock(t):t?'Brak danych od '+clock(t):'Brak danych';
+  const series=data.history.map(row=>row[key]), valid=series.filter(Number.isFinite);
+  const low=Math.min(...valid), range=Math.max(...valid)-low;
+  const path=card.querySelector('path');
+  path.setAttribute('stroke',alarm?'#cf551a':'#00897e');
+  path.setAttribute('d',series.map((v,i)=>v===undefined?'':(series[i-1]===undefined?'M':'L')+
+    (298-(series.length-1-i)*8.4)+' '+(range?39-34*(v-low)/range:22)).join(' '));
+}
+async function update(){
+  try{
+    const response=await fetch(demo?'/api/demo/status':'/api/status',{cache:'no-store',signal:AbortSignal.timeout(4000)});
+    const data=await response.json();
+    $('source').textContent=data.status;
+    $('source').style.color=data.status==='MQTT online'?'#55dfcc':'#ffdc91';
+    $('clock').textContent=data.time?clock(data.time):'';
+    for (const [key,,,digits] of channels) draw(key,digits,data);
+    $('state').className=data.active.length?'alert':data.ready?'ok':'';
+    $('decision').textContent=data.active.length?'Alarm · '+data.active.join(', '):
+      data.ready?'Bez alarmu':'Oczekiwanie na pomiary';
+    if(data.ready && data.waiting.length) $('decision').textContent+=' · oczekiwanie na '+data.waiting.join(', ');
+    $('events').replaceChildren();
+    for (const event of data.alarms){
+      const item=document.createElement('li');
+      const time=document.createElement('time'), names=document.createElement('b');
+      time.textContent=clock(event.time);
+      names.textContent=event.sensors.join(' · ');
+      const details=document.createElement('div');
+      details.append(names);
+      for(const [key,label,unit,digits] of channels){
+        if(!event.values?.[key]) continue;
+        const [before,after]=event.values[key];
+        const fmt=n=>n.toFixed(digits).replace('.',',');
+        const line=document.createElement('span');
+        line.textContent=`${label}  ${fmt(before)} → ${fmt(after)} ${unit} (Δ ${after>before?'+':''}${fmt(after-before)} ${unit==='%'?'p.p.':unit})`;
+        if(event.changed.includes(key)) line.style.fontWeight='600';
+        details.append(line);
+      }
+      item.append(time,details);
+      $('events').append(item);
+    }
+    if (!data.alarms.length) $('events').textContent='Brak alarmów w tej sesji.';
+    $('errors').textContent=data.invalid?'Odrzucone wiadomości: '+data.invalid:'';
+  }catch{
+    $('source').textContent='Brak połączenia z panelem';
+    $('source').style.color='#ffdc91';
+    $('state').className='';
+    $('decision').textContent='Dane nieaktualne';
+    for(const [key] of channels) draw(key,0,{latest:{},active:[],history:[]});
+  }
+  setTimeout(update,1000);
+}
+update();
+</script>
+</html>
