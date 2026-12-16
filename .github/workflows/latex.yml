@@ -19,12 +19,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: LaTeX compilation
-        working-directory: docs
-        run: |
-          pdflatex -interaction=nonstopmode -file-line-error raport.tex
-          pdflatex -interaction=nonstopmode -file-line-error raport.tex
-          pdflatex -interaction=nonstopmode -file-line-error wnioski.tex
-          pdflatex -interaction=nonstopmode -file-line-error wnioski.tex
+        uses: xu-cheng/latex-action@v4
+        with:
+          working_directory: docs
+          root_file: |
+            raport.tex
+            wnioski.tex
 
       - name: Save PDF in repository
         run: |
